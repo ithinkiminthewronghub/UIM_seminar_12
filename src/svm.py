@@ -235,10 +235,7 @@ class KernelSVM:
             Skalarni (0-rozmerny) tenzor s hodnotou ``L(lambda)``.
         """
         # assert  Ověřte, že lam a y mají tvar (n,) a k_eff tvar (n, n)
-        raise NotImplementedError(
-            "Úkol: doplnte dual_objective -- prepiste dualni ucelovou funkci L(lambda) "
-            "do maticoveho tvaru (postup v docstringu) a vratte ji jako 0-rozmerny tenzor."
-        )
+        assert lam.ndim, y.ndim == 1
 
     def _ascent_step(self, lam: Tensor, k_eff: Tensor, y: Tensor) -> Tensor:
         """Jeden krok projektovaneho gradientniho VYSTUPU (UKOL, jadro cviceni).

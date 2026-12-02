@@ -25,6 +25,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 
 import torch
+import math
 from torch import Tensor
 
 
@@ -149,10 +150,10 @@ class PolynomialKernel(Kernel):
         """
         # assert  Ověřte, že x i z jsou matice (ndim == 2)
         # assert  Ověřte, že x a z mají stejný počet příznaků (sloupců)
-        raise NotImplementedError(
-            "Úkol: doplnte PolynomialKernel.gram -- matice polynomialnich podobnosti "
-            "(a^T b)^r vsech dvojic bodu x a z."
-        )
+        assert x.ndim, z.ndim == 2
+        assert x.shape[1] == z.shape[1]
+
+        return (x@z.T) ** self.r
 
     def feature_map(self, x: Tensor) -> Tensor:
         """Explicitni zobrazeni ``phi`` pro ``r = 2`` a 2D data (UKOL).
@@ -182,10 +183,11 @@ class PolynomialKernel(Kernel):
         if self.r != 2:
             raise ValueError(f"feature_map je definovana jen pro r = 2, zadano r = {self.r}")
         # assert  Ověřte, že x má tvar (n, 2)
-        raise NotImplementedError(
-            "Úkol: doplnte PolynomialKernel.feature_map -- explicitni zobrazeni phi "
-            "2D bodu do 3D prostoru priznaku polynomu stupne 2."
-        )
+        assert x.ndim == 2 and x.shape[1] == 2
+        x1 = x[:, 0]
+        x2 = x[:, 1]
+
+        return torch.stack([x1 ** 2, math.sqrt(2) * x1 * x2, x2 ** 2], dim=1)
 
 
 class RBFKernel(Kernel):
@@ -256,10 +258,12 @@ class RBFKernel(Kernel):
         """
         # assert  Ověřte, že x i z jsou matice (ndim == 2)
         # assert  Ověřte, že x a z mají stejný počet příznaků (sloupců)
-        raise NotImplementedError(
-            "Úkol: doplnte RBFKernel.gram -- matice RBF podobnosti vsech dvojic bodu "
-            "bez smycek (postup v docstringu)."
-        )
+        assert x.ndim, z.ndim == 2
+        assert x.shape[1] == x.shape[1]
+        x_sq = (x**2).sum(dim=1)
+        z_sq = (z**2).sum(dim=1)
+        dist_sq = (x_sq[:, None] + z_sq[None, :] - 2 * (x@z.T)).clamp_min(0.0)
+        return torch.exp(-self.gamma * dist_sq)
 
 
 def make_kernel(name: str, **params: object) -> Kernel:
@@ -297,10 +301,17 @@ def make_kernel(name: str, **params: object) -> Kernel:
     ``ValueError``:
         Pokud ``name`` neni v registru (hlaska vyjmenuje povolena jmena).
     """
-    raise NotImplementedError(
-        "Úkol: doplnte make_kernel -- tovarni funkce, ktera podle jmena z config.yaml "
-        "vytvori odpovidajici jadro (registr a parametry v docstringu)."
-    )
+    registry: dict[str, tuple[type[Kernel], tuple[str, ...]]] = {
+        "linear": (LinearKernel, ()),
+        "poly": (PolynomialKernel, ("r")),
+        "rbf": (RBFKernel, ("gamma")),
+    }
+
+    if name not in registry:
+        raise ValueError(f"{name!r} is not a valid kernel name.")
+    kernel_cls, valid_keys = registry[name]
+    filtered_params = {k:params[k] for k in valid_keys if k in params}
+    return kernel_cls(**filtered_params)
 
 
 def verify_kernel_trick(kernel: PolynomialKernel, x: Tensor, z: Tensor) -> float:
@@ -332,7 +343,9 @@ def verify_kernel_trick(kernel: PolynomialKernel, x: Tensor, z: Tensor) -> float
         Nejvetsi absolutni rozdil obou matic tvaru ``(n, m)``.
     """
     # assert  Ověřte, že kernel.r == 2
-    raise NotImplementedError(
-        "Úkol: doplnte verify_kernel_trick -- porovnejte matici jadra s matici "
-        "skalarnich soucinu v prostoru priznaku phi."
-    )
+    assert kernel.r == 2
+    k_trick = kernel.gram(x, z)
+    phi_x = kernel.feature_map(x)
+    phi_z = kernel.feature_map(z)
+    k_explicit = phi_x@phi_z.T
+    return float((k_trick - k_explicit).abs().max().item())
